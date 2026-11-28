@@ -243,6 +243,8 @@ static const uint32_t POINT_SHADOW_SIZE = 1024;
 static const float POINT_SHADOW_NEAR = 0.05f;
 static const float POINT_SHADOW_FAR = 20.f;
 static const uint32_t POINT_SHADOW_LIGHT = 3;
+// Needed to meet minor feature "fixed timestep"
+static const double FIXED_TIMESTEP = 60.0;
 
 //validation layers pass debug messages to this function
 static VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT message_severity, VkDebugUtilsMessageTypeFlagsEXT message_types, const VkDebugUtilsMessengerCallbackDataEXT* callback_data, void* user_data);
@@ -769,6 +771,12 @@ int main()
     float dt = 0.f;
     double fps = 0.0;
     float frame_cycle = 2.f;
+    
+    // added constants needed for fixed timestep
+    // based on Gaffer on Games tutorial that was linked in the spec sheet
+    double t = 0.0;
+    double accumulator = 0.0;
+    uint32_t total_steps = 0;
 
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
@@ -1329,7 +1337,7 @@ int main()
             vkCmdBindIndexBuffer(command_buffer, model_index_buffer, 0, VK_INDEX_TYPE_UINT32);
 
             for (uint32_t i = 0; i < objects.size(); ++i) {
-                if (i == 1 + POINT_SHADOW_LIGHT) continue;   //the light sits inside its own lamp mesh, which would block everything
+                if (i == 1 + POINT_SHADOW_LIGHT) continue;
                 const Mesh& mesh = meshes[objects[i].mesh];
                 vkCmdDrawIndexed(command_buffer, mesh.index_count, 1, mesh.first_index, mesh.vertex_offset, i);
             }
@@ -1387,7 +1395,15 @@ int main()
         // dstStage/AccessMask in the write-up. If your choice is wrong (or suboptimal), or your
         // explanation is insufficient, a point will be taken off.
 
-
+        // Fixed timestep calculations
+        // Based on logic from the spec sheet and the references
+        accumulator += dt;
+        int steps = 0;
+        while (accumulator >= 1 / FIXED_TIMESTEP){
+            accumulator -= 1 / FIXED_TIMESTEP;
+            steps ++;
+        }
+        total_steps += steps;
 
         //-------------------------------------------------------------------------------------//
         // PART F: COMPUTE DISPATCH
@@ -1423,18 +1439,44 @@ int main()
         vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, compute_pipeline);
         vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, compute_pipeline_layout, 0, 1, &compute_descriptor_set, 0, nullptr);
 
-        ComputePushConstants compute_push_constants = {
-            .dt = dt,
-            .time = elapsed,
-            .particle_count = PARTICLE_COUNT,
-            .floor_y = FLOOR_Y,
-            .wind = WIND,
-            .spawn_min = SPAWN_MIN,
-            .spawn_max = SPAWN_MAX,
+        // Push constants put into a loop for fixed timestep feature. I needed to add another barrier as well (please see my report!)
+        VkBufferMemoryBarrier2 barrier_between_steps = {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+            .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+            .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .buffer = particle_buffer,
+            .offset = 0,
+            .size = VK_WHOLE_SIZE,
+        };
+        VkDependencyInfo dependency_info_between_steps = {
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .bufferMemoryBarrierCount = 1,
+            .pBufferMemoryBarriers = &barrier_between_steps,
         };
 
-        vkCmdPushConstants(command_buffer, compute_pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(ComputePushConstants), &compute_push_constants);
-        vkCmdDispatch(command_buffer, (PARTICLE_COUNT + 63) / 64, 1, 1);
+        for (uint32_t s = 0; s < steps; ++s) {
+            t += 1 / FIXED_TIMESTEP;
+
+            ComputePushConstants compute_push_constants = {
+                .dt = (float)(1 / FIXED_TIMESTEP),
+                .time = (float)t,
+                .particle_count = PARTICLE_COUNT,
+                .floor_y = FLOOR_Y,
+                .wind = WIND,
+                .spawn_min = SPAWN_MIN,
+                .spawn_max = SPAWN_MAX,
+            };
+            vkCmdPushConstants(command_buffer, compute_pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(ComputePushConstants), &compute_push_constants);
+            vkCmdDispatch(command_buffer, (PARTICLE_COUNT + 63) / 64, 1, 1);
+
+            if (s + 1 < steps) {
+                vkCmdPipelineBarrier2(command_buffer, &dependency_info_between_steps);
+            }
+        }
 
         VkBufferMemoryBarrier2 barrier_after_compute = {
             .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
@@ -1724,6 +1766,8 @@ int main()
         if (fmod(elapsed, frame_cycle) < fmod(last_elapsed, frame_cycle)) {
             fps = (double)recent_frames / std::chrono::duration<float>(curr_time - last_cycle_time).count();
             if (print_fps) std::printf("Avg FPS: %i\n", int(fps));
+            // Test line for fixed timestep to see if it is working correctly
+            if (print_fps) std::printf("Hz: %.1f\n", total_steps / (double)elapsed);
             last_cycle_time = curr_time;
             recent_frames = 0;
         } else {

@@ -14,8 +14,9 @@ This scene is a lonely cottage, surrounded by lanterns and trees, that seems to 
 ### Minor
 1. Base Forces (2)
 2. Per-particle phase variation (2)
+3. Fixed Timestep (2)
 
-This gives 9/20 feature points.
+This gives 11/20 feature points.
 
 ## Images
 
