@@ -227,7 +227,7 @@ static const glm::vec4 SUN_COLOR =                          glm::vec4(1.f, 1.f, 
 static const uint32_t SHADOW_MAP_SIZE =                     4096;
 static const float SHADOW_EXTENT =                          10.f;
 static const float SHADOW_DISTANCE =                        10.f;
-static const uint32_t PARTICLE_COUNT = 8000; // I modified this to make the snow look good
+static const uint32_t PARTICLE_COUNT = 10000; // I modified this to make the snow look good
 static const float PARTICLE_SIZE =                          0.025f; //particle width in world space
 static const char* COMPUTE_SHADER_PATH =                    SHADER_DIR "/particle.comp.spv";
 static const char* PARTICLE_VERTEX_SHADER_PATH =            SHADER_DIR "/particle.vert.spv";
@@ -235,9 +235,9 @@ static const char* PARTICLE_FRAGMENT_SHADER_PATH =          SHADER_DIR "/particl
 // Added consts not included in the original scaffold
 static const float FLOOR_Y = 0.f;
 static const glm::vec4 SPAWN_MIN = glm::vec4(-8.f, 6.f, -8.f, 0.f);
-static const glm::vec4 SPAWN_MAX = glm::vec4( 8.f, 6.5f, 8.f, 0.f);
+static const glm::vec4 SPAWN_MAX = glm::vec4( 8.f, 6.f, 8.f, 0.f);
 // Needed to meet minor feature "basic forces"
-static const glm::vec4 WIND = glm::vec4(1.4f, 0.f, 0.2f, 2.f);
+static const glm::vec4 WIND = glm::vec4(0.75f, 0.f, 0.5f, 2.f);
 // Needed to meet major feature "point light shadows"
 static const uint32_t POINT_SHADOW_SIZE = 1024;
 static const float POINT_SHADOW_NEAR = 0.05f;
