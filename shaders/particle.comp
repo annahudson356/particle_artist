@@ -63,7 +63,7 @@ void main()
         uint hash = pcg_hash(idx ^ pcg_hash(floatBitsToUint(pc.time)));
         vec3 random_pos = vec3(to_unit_float(hash), to_unit_float(pcg_hash(hash)), to_unit_float(pcg_hash(hash + 1u)));
         p.position = mix(pc.spawn_min.xyz, pc.spawn_max.xyz, random_pos);
-        p.velocity = vec3(0.0, -0.5, 0.0);
+        p.velocity = vec3(GRAVITY);
         p.current_life = p.lifespan;
     } 
     else {
@@ -72,6 +72,16 @@ void main()
         // acceleration
         p.velocity *= max(0.0, 1.0 - pc.wind.w * pc.dt);
         p.position += p.velocity * pc.dt;
+    }
+    // Analytical collision within a certain range to prevent lots of bouncing
+    bool out_bounds = p.position.x < -4.5|| p.position.x > 4.5 || p.position.z < -4.5 || p.position.z > 4.5;
+
+    if (p.position.y <= pc.floor_y && !out_bounds) {
+        p.position.y = pc.floor_y;
+        p.velocity = vec3(0.0, 0.25, 0.0);
+    }
+    else if (p.position.y <= pc.floor_y && out_bounds){
+        p.lifespan = 0.0;
     }
     particles[idx] = p;
 }

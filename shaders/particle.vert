@@ -33,7 +33,7 @@ void main()
     gl_Position = pc.vp * vec4(pos, 1.0);
     // changed to implement attribute curves
     // the particles start tiny and get bigger as they get closer to the ground
-    float normalized = clamp((1/pos.y), 0, 3);
+    float normalized = clamp((1/max(pos.y, 0.1)), 0, 3);
     gl_PointSize = (pc.point_scale / gl_Position.w) * (normalized);
     out_pos = pos;
 }
