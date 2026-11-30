@@ -18,7 +18,7 @@ This scene is a lonely cottage, surrounded by lanterns and trees, that seems to 
 4. Attribute Curves (2)
 5. Analytical Collisions (2)
 
-This gives 13/20 feature points.
+This gives 15/20 feature points.
 
 ## Images
 
