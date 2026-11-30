@@ -16,6 +16,7 @@ This scene is a lonely cottage, surrounded by lanterns and trees, that seems to 
 2. Per-particle phase variation (2)
 3. Fixed Timestep (2)
 4. Attribute Curves (2)
+5. Analytical Collisions (2)
 
 This gives 13/20 feature points.
 
