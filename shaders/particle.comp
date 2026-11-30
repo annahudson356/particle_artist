@@ -24,7 +24,6 @@ struct Particle {
     float current_life;
     vec3  velocity;
     float phase;
-    float age;
     float lifespan;
 };
 

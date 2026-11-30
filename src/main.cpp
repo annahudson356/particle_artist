@@ -76,9 +76,8 @@ struct Particle {
 
     // additional variables
     float phase;
-    float age;
     float lifespan;
-    uint32_t pad[2]; 
+    uint32_t pad[3]; 
 };
 
 struct ComputePushConstants {
@@ -140,7 +139,6 @@ static_assert(sizeof(LightHeader) == 128, "LightHeader must match std430 layout"
 //(P2) add Particle static_assert here
 // Part A asserts
 static_assert(sizeof(Particle) == 48, "Particle must match std430 layout");
-static_assert(sizeof(Particle) % 16 == 0, "Particle size must be a multiple of 16 (vec3 alignment)");
 static_assert(sizeof(ComputePushConstants) == 64, "ComputePushConstants must match layout");
 static_assert(sizeof(ParticlePushConstants) == 80, "ParticlePushConstants must match layout");
 
@@ -580,6 +578,7 @@ int main()
     VkDeviceMemory particle_memory = VK_NULL_HANDLE;
     for (uint32_t i = 0; i < PARTICLE_COUNT; ++i) {
         // Particles currently live between 5-15 seconds
+        // To randomize starting age multiply random dis(gen) by lifespan to start life at different point.
         float lifespan = 5.f + (10.f * dis(gen));
         particles.push_back({
             .position = {-8.f + (16.f * dis(gen)), 6.f * dis(gen), -8.f + (16.f * dis(gen))},
@@ -2771,8 +2770,8 @@ int ComputeDescriptorSetCreation(const VkDevice& device, const VkBuffer& particl
     // for the other functions you will write, as well. Pay attention to what exits the
     // functions.
 
-    // layout info
-    VkDescriptorSetLayoutBinding binding = {
+    // binding 0, storage buffer, one buffer in binding, and only compute shader
+    VkDescriptorSetLayoutBinding layout_binding = {
         .binding = 0,
         .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         .descriptorCount = 1,
@@ -2784,7 +2783,7 @@ int ComputeDescriptorSetCreation(const VkDevice& device, const VkBuffer& particl
         .pNext = NULL,
         .flags = 0,
         .bindingCount = 1,
-        .pBindings = &binding,
+        .pBindings = &layout_binding,
     };
 
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layout_info, nullptr, &descriptor_set_layout));
@@ -2817,7 +2816,7 @@ int ComputeDescriptorSetCreation(const VkDevice& device, const VkBuffer& particl
 
     VK_CHECK(vkAllocateDescriptorSets(device, &allocate_info, &descriptor_set));
 
-    // point to particle
+    // point to particle buffer
     VkDescriptorBufferInfo buffer_info = {
         .buffer = particle_buffer,
         .offset = 0,
@@ -2837,8 +2836,6 @@ int ComputeDescriptorSetCreation(const VkDevice& device, const VkBuffer& particl
 
     vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
 
-
-
     return 0;
 }
 
@@ -2851,7 +2848,7 @@ int ComputePipelineCreation(const VkDevice& device, const VkDescriptorSetLayout&
     // work. Your push constants should go in the new ComputePushConstants struct, and you
     // should use sizeof() the struct for the push constant range. At minimum, you should be
     // passing in delta time to keep your simulation frame-rate-independent.
-
+    // Inspiration from previous scaffolds
     std::vector<uint32_t> compute_code = ReadSpirv(COMPUTE_SHADER_PATH);
 
     VkShaderModuleCreateInfo shader_module_info = {
@@ -2865,14 +2862,12 @@ int ComputePipelineCreation(const VkDevice& device, const VkDescriptorSetLayout&
     VkShaderModule compute_shader_module = VK_NULL_HANDLE;
     VK_CHECK(vkCreateShaderModule(device, &shader_module_info, nullptr, &compute_shader_module));
 
-    // push constants
     VkPushConstantRange push_constant_range = {
         .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
         .offset = 0,
         .size = sizeof(ComputePushConstants),
     };
 
-    // layout
     VkPipelineLayoutCreateInfo pipeline_layout_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .pNext = NULL,
@@ -2927,7 +2922,7 @@ int ParticlePipelineCreation(const VkDevice& device, const VkDescriptorSetLayout
     // Hint:    Since particles need to see lights, it may be smart to simply reuse
     //          graphics_descriptor_set_layout in your pipeline layout, and only use the
     //          bindings relevant for this purpose.
-
+    // I also took inspo from previous assignments to help here
     VkPipelineRenderingCreateInfo pipeline_rendering_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
         .pNext = NULL,
@@ -2987,13 +2982,11 @@ int ParticlePipelineCreation(const VkDevice& device, const VkDescriptorSetLayout
         .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
     };
 
-    VkVertexInputAttributeDescription vertex_input_attributes[1] = {
-        {
-            .location = 0,
-            .binding = 0,
-            .format = VK_FORMAT_R32G32B32_SFLOAT,
-            .offset = offsetof(Particle, position),
-        },
+    VkVertexInputAttributeDescription vertex_input_attribute = {
+        .location = 0,
+        .binding = 0,
+        .format = VK_FORMAT_R32G32B32_SFLOAT,
+        .offset = offsetof(Particle, position),
     };
 
     VkPipelineVertexInputStateCreateInfo vertex_input_state_info = {
@@ -3003,7 +2996,7 @@ int ParticlePipelineCreation(const VkDevice& device, const VkDescriptorSetLayout
         .vertexBindingDescriptionCount = 1,
         .pVertexBindingDescriptions = &vertex_input_binding,
         .vertexAttributeDescriptionCount = 1,
-        .pVertexAttributeDescriptions = vertex_input_attributes,
+        .pVertexAttributeDescriptions = &vertex_input_attribute,
     };
 
     VkPipelineInputAssemblyStateCreateInfo input_assembly_state_info = {
